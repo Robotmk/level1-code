@@ -1,8 +1,10 @@
 tasks:
   noexec:
     shell: echo "not for execution as RCC task"
+  web-test:
+    shell: python -m robot --outputdir output web-test.robot
 
 environmentConfigs:
-  - conda-pw.yaml
+  - conda.yaml
 
 artifactsDir: output

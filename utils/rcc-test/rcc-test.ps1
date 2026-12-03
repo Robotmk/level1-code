@@ -6,6 +6,7 @@
 $RCC_DOWNLOAD_URL = "https://github.com/elabit/robotmk/releases/download/v4.0.0-alpha-1/rcc_windows64.exe"
 $RCC_PROFILE_NAME = "RCCTestProfile"
 $USE_PROXY = $false
+$RUN_ROBOT = $false
 $RCC_PATH = Join-Path $PSScriptRoot "rcc.exe"
 
 # Set ROBOCORP_HOME for this session
@@ -58,26 +59,60 @@ function Main {
     Write-Host "  5. Disable telemetry"
     Write-Host "  6. Long paths check"
     Write-Host "  7. Network diagnostics"
-    Write-Host "  8. Create test environments"
+    Write-Host "  8. Create test environment (Robot Framework + Browser)"
+    Write-Host "  9. Run a simple web robot (optional)"
     Write-Host ""
     Write-Host "ROBOCORP_HOME: $env:ROBOCORP_HOME"
     Write-Host "RCC Path: $RCC_PATH"
     Write-Host ""
-    
+
     CheckOS
     VCDLLCheck
     SetProxy
+    AskRunRobot
     DownloadRCC
     Verify-RCC
     RCCCleanup
     DisableTelemetry
     CheckLongPaths
     RunRCCDiag
-    CreateEnv -EnvName "rf" -EnvDesc "Environment 1/2"
-    CreateEnv -EnvName "pw" -EnvDesc "Environment 2/2"
+    CreateEnv -EnvName "pw" -EnvDesc "Web environment"
+    if ($Global:RUN_ROBOT) {
+        RunWebRobot
+    }
     UnsetProxy
-    
-    Print-Header "OK: Test environments created successfully"
+
+    Print-Header "OK: RCC test completed successfully"
+}
+
+function AskRunRobot {
+    Print-Section "Web Robot Execution"
+    $runRobot = Read-Host "Should a simple web robot be executed after the environment has been created? (y/n)"
+    if ($runRobot -match "^[YyJj]") {
+        $Global:RUN_ROBOT = $true
+        Write-Host "OK: The web robot will be executed"
+    } else {
+        $Global:RUN_ROBOT = $false
+        Write-Host "OK: The web robot will not be executed"
+    }
+}
+
+function RunWebRobot {
+    Print-Section "Running web robot"
+    Write-Host "Opening the Robotmk blog about secret variables in Chrome..."
+    $robotYaml = Join-Path $PSScriptRoot "envs\robot-pw.yaml"
+    $logFile = Join-Path $PSScriptRoot "envs\output\log.html"
+    Write-Host "--- RCC RUN OUTPUT START ---"
+    & $RCC_PATH run --robot $robotYaml --task web-test
+    $exitCode = $LASTEXITCODE
+    Write-Host "--- RCC RUN OUTPUT END ---"
+    if ($exitCode -ne 0) {
+        Write-Host "NOK: Web robot failed. See the log: $logFile"
+        UnsetProxy
+        exit 1
+    }
+    Write-Host "OK: Web robot executed successfully"
+    Write-Host "Log: $logFile"
 }
 
 # --- Functions ---
@@ -328,7 +363,7 @@ function CreateEnv {
     Print-Section "Creating environment: $EnvName ($EnvDesc)"
     Write-Host "Creating environment with robot-$EnvName.yaml..."
     Write-Host "--- RCC HOLOTREE OUTPUT START ---"
-    & $RCC_PATH holotree vars --robot "envs/robot-$EnvName.yaml"
+    & $RCC_PATH holotree vars --robot (Join-Path $PSScriptRoot "envs\robot-$EnvName.yaml")
     $exitCode = $LASTEXITCODE
     Write-Host "--- RCC HOLOTREE OUTPUT END ---"
     if ($exitCode -ne 0) {

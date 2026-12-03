@@ -7,6 +7,7 @@
 RCC_DOWNLOAD_URL="https://github.com/elabit/robotmk/releases/download/v4.0.0-alpha-1"
 RCC_PROFILE_NAME="RCCTestProfile"
 USE_PROXY="false"
+RUN_ROBOT="false"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RCC_BINARY="$SCRIPT_DIR/rcc"
 
@@ -83,22 +84,54 @@ function main() {
     echo "  3. RCC cleanup"
     echo "  4. Disable telemetry"
     echo "  5. Network diagnostics"
-    echo "  6. Create test environments"
+    echo "  6. Create test environment (Robot Framework + Browser)"
+    echo "  7. Run a simple web robot (optional)"
     echo ""
     echo "ROBOCORP_HOME: $ROBOCORP_HOME"
     echo "RCC Binary: $RCC_BINARY"
-    
+
     set_proxy
+    ask_run_robot
     download_rcc
     verify_rcc
     rcc_cleanup
     disable_telemetry
     run_rccdiag
-    create_env rf "Environment 1/2"
-    create_env pw "Environment 2/2"
+    create_env pw "Web environment"
+    if [ "$RUN_ROBOT" == "true" ]; then
+        run_web_robot
+    fi
     unset_proxy
-    
-    print_header "✅ Test environments created successfully"
+
+    print_header "✅ RCC test completed successfully"
+}
+
+function ask_run_robot() {
+    print_section "Web Robot Execution"
+    read -p "Should a simple web robot be executed after the environment has been created? (y/n): " run_robot
+    if [[ "$run_robot" =~ ^[YyJj] ]]; then
+        RUN_ROBOT="true"
+        echo "✅ The web robot will be executed."
+    else
+        RUN_ROBOT="false"
+        echo "⏭️  The web robot will not be executed."
+    fi
+}
+
+function run_web_robot() {
+    print_section "Running web robot"
+    echo "Opening the Robotmk blog about secret variables in Chrome..."
+    echo "--- RCC RUN OUTPUT START ---"
+    "$RCC_BINARY" run --robot "$SCRIPT_DIR/envs/robot-pw.yaml" --task web-test
+    local exit_code=$?
+    echo "--- RCC RUN OUTPUT END ---"
+    if [ $exit_code -ne 0 ]; then
+        echo "❌ Web robot failed. See the log: $SCRIPT_DIR/envs/output/log.html"
+        unset_proxy
+        exit 1
+    fi
+    echo "✅ Web robot executed successfully"
+    echo "Log: $SCRIPT_DIR/envs/output/log.html"
 }
 
 function set_proxy() {
@@ -269,7 +302,7 @@ function create_env() {
     print_section "Creating environment: $ENV_NAME ($ENV_DESC)"
     echo "Creating environment with robot-$ENV_NAME.yaml..."
     echo "--- RCC HOLOTREE OUTPUT START ---"
-    "$RCC_BINARY" holotree vars --robot "envs/robot-$ENV_NAME.yaml"
+    "$RCC_BINARY" holotree vars --robot "$SCRIPT_DIR/envs/robot-$ENV_NAME.yaml"
     local exit_code=$?
     echo "--- RCC HOLOTREE OUTPUT END ---"
     if [ $exit_code -ne 0 ]; then
